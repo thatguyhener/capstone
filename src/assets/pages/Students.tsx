@@ -13,6 +13,8 @@ interface Student {
   yearLevel: string;
   documentSubmitted: string;
   contact: string;
+  email: string;
+  address: string;
   status: 'Complete' | 'Incomplete';
 }
 
@@ -22,6 +24,10 @@ export default function Students({ onLogout }: StudentsProps) {
   const location = useLocation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [filterProgram, setFilterProgram] = useState('All Programs');
+  const [filterYearLevel, setFilterYearLevel] = useState('');
+  const [filterSection, setFilterSection] = useState('');
+  const [filterStatus, setFilterStatus] = useState('All');
   const [isAddEditModalOpen, setIsAddEditModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -36,6 +42,8 @@ export default function Students({ onLogout }: StudentsProps) {
     yearLevel: '',
     documentSubmitted: '',
     contact: '',
+    email: '',
+    address: '',
     status: 'Incomplete',
   });
 
@@ -60,6 +68,8 @@ export default function Students({ onLogout }: StudentsProps) {
         yearLevel: 'G11',
         documentSubmitted: '2026-05-17',
         contact: '0956-548-5863',
+        email: 'kenneth.sohot@email.com',
+        address: '123 Main St, Bacoor, Cavite',
         status: 'Complete',
       },
       {
@@ -69,6 +79,8 @@ export default function Students({ onLogout }: StudentsProps) {
         yearLevel: '2nd Year',
         documentSubmitted: '2026-07-02',
         contact: '0922-555-7890',
+        email: 'neil.velasco@email.com',
+        address: '456 Oak Ave, Bacoor, Cavite',
         status: 'Complete',
       },
       {
@@ -78,6 +90,8 @@ export default function Students({ onLogout }: StudentsProps) {
         yearLevel: '4th Year',
         documentSubmitted: '2026-03-29',
         contact: '0998-132-1234',
+        email: 'queenie.senantes@email.com',
+        address: '789 Pine Rd, Bacoor, Cavite',
         status: 'Incomplete',
       },
       {
@@ -87,6 +101,8 @@ export default function Students({ onLogout }: StudentsProps) {
         yearLevel: '4th Year',
         documentSubmitted: '2026-03-29',
         contact: '0998-132-1234',
+        email: 'dean.quiyo@email.com',
+        address: '321 Elm St, Bacoor, Cavite',
         status: 'Incomplete',
       },
     ];
@@ -98,12 +114,17 @@ export default function Students({ onLogout }: StudentsProps) {
 
   const filteredStudents = students.filter((student) => {
     const search = searchTerm.toLowerCase();
-    return (
+    const matchesSearch =
       student.name.toLowerCase().includes(search) ||
       student.id.toLowerCase().includes(search) ||
       student.program.toLowerCase().includes(search) ||
-      student.contact.toLowerCase().includes(search)
-    );
+      student.contact.toLowerCase().includes(search);
+
+    const matchesProgram = filterProgram === 'All Programs' || student.program === filterProgram;
+    const matchesYearLevel = filterYearLevel === '' || student.yearLevel.toLowerCase().includes(filterYearLevel.toLowerCase());
+    const matchesStatus = filterStatus === 'All' || student.status === filterStatus;
+
+    return matchesSearch && matchesProgram && matchesYearLevel && matchesStatus;
   });
 
   // Validation
@@ -129,7 +150,7 @@ export default function Students({ onLogout }: StudentsProps) {
     formData.name.trim() !== '' &&
     formData.program.trim() !== '' &&
     formData.yearLevel.trim() !== '' &&
-    Object.keys(formErrors).length === 0;
+    !Object.values(formErrors).some((error) => Boolean(error));
 
   // Open add/edit modal
   const openAddEditModal = (student?: Student) => {
@@ -145,6 +166,8 @@ export default function Students({ onLogout }: StudentsProps) {
         yearLevel: '',
         documentSubmitted: '',
         contact: '',
+        email: '',
+        address: '',
         status: 'Incomplete',
       });
     }
@@ -156,7 +179,11 @@ export default function Students({ onLogout }: StudentsProps) {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
-    setFormErrors((prev) => ({ ...prev, [name]: undefined }));
+    setFormErrors((prev) => {
+      const next = { ...prev };
+      delete next[name as keyof Student];
+      return next;
+    });
   };
 
   // Submit add/edit
@@ -281,8 +308,10 @@ export default function Students({ onLogout }: StudentsProps) {
         <div className="filters">
           <div className="filter-group">
             <label>Program</label>
-            <select>
+            <select value={filterProgram} onChange={(e) => setFilterProgram(e.target.value)}>
               <option>All Programs</option>
+              <option>SHS</option>
+              <option>College</option>
               <option>STEM</option>
               <option>ICT</option>
               <option>ABM</option>
@@ -292,15 +321,26 @@ export default function Students({ onLogout }: StudentsProps) {
           </div>
           <div className="filter-group">
             <label>Year Level</label>
-            <input type="text" placeholder="e.g. G11, 2nd Year" />
+            <input
+              type="text"
+              placeholder="e.g. G11, 2nd Year"
+              value={filterYearLevel}
+              onChange={(e) => setFilterYearLevel(e.target.value)}
+            />
           </div>
           <div className="filter-group">
             <label>Section</label>
-            <input type="text" placeholder="e.g. 011" />
+            <input
+              type="text"
+              placeholder="e.g. 011"
+              value={filterSection}
+              onChange={(e) => setFilterSection(e.target.value)}
+              disabled
+            />
           </div>
           <div className="filter-group">
             <label>Requirement Status</label>
-            <select>
+            <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
               <option>All</option>
               <option>Complete</option>
               <option>Incomplete</option>
@@ -457,6 +497,29 @@ export default function Students({ onLogout }: StudentsProps) {
                 </div>
 
                 <div className="form-group">
+                  <label>Email</label>
+                  <input
+                    type="email"
+                    name="email"
+                    value={formData.email}
+                    onChange={handleChange}
+                    className={formErrors.email ? 'input-error' : ''}
+                  />
+                  {formErrors.email && <span className="error-text">{formErrors.email}</span>}
+                </div>
+
+                <div className="form-group">
+                  <label>Address</label>
+                  <input
+                    name="address"
+                    value={formData.address}
+                    onChange={handleChange}
+                    className={formErrors.address ? 'input-error' : ''}
+                  />
+                  {formErrors.address && <span className="error-text">{formErrors.address}</span>}
+                </div>
+
+                <div className="form-group">
                   <label>Status</label>
                   <select name="status" value={formData.status} onChange={handleChange}>
                     <option value="Complete">Complete</option>
@@ -515,6 +578,18 @@ export default function Students({ onLogout }: StudentsProps) {
                   <span className="detail-label">Contact Number:</span>
                   <span className="detail-value">
                     {viewingStudent.contact || 'Not provided'}
+                  </span>
+                </div>
+                <div className="detail-item">
+                  <span className="detail-label">Email:</span>
+                  <span className="detail-value">
+                    {viewingStudent.email || 'Not provided'}
+                  </span>
+                </div>
+                <div className="detail-item">
+                  <span className="detail-label">Address:</span>
+                  <span className="detail-value">
+                    {viewingStudent.address || 'Not provided'}
                   </span>
                 </div>
                 <div className="detail-item">

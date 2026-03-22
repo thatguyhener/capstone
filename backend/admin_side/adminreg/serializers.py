@@ -9,9 +9,23 @@ class LoginSerializer(serializers.Serializer):
 
 
 class StudentSerializer(serializers.ModelSerializer):
+    full_name = serializers.SerializerMethodField()
+
     class Meta:
         model = Student
-        fields = "__all__"
+        fields = [
+            'id', 'student_id', 'first_name', 'middle_name', 'last_name', 'full_name',
+            'email', 'phone', 'birth_date', 'gender', 'program', 'year_level',
+            'address', 'city', 'province', 'postal_code', 'contact', 'status',
+            'document_submitted_date', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def get_full_name(self, obj):
+        """Return concatenated full name"""
+        if obj.middle_name:
+            return f"{obj.first_name} {obj.middle_name} {obj.last_name}"
+        return f"{obj.first_name} {obj.last_name}"
 
 
 class RegisterSerializer(serializers.ModelSerializer):
