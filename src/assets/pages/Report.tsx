@@ -4,6 +4,9 @@ import './Report.css';
 
 interface ReportProps {
   onLogout: () => void;
+  loggedInUsername: string;
+  loggedInRole?: 'Admin' | 'Registrar';
+  canAccessBackup?: boolean;
 }
 
 interface ReportFormData {
@@ -12,19 +15,14 @@ interface ReportFormData {
   attachmentName: string;
 }
 
-export default function Report({ onLogout }: ReportProps) {
-  const summary = [
-    { label: 'Total Enrollees', value: 250, color: 'blue' },
-    { label: 'SHS Students', value: 230, color: 'green' },
-    { label: 'College Students', value: 20, color: 'purple' },
-    { label: 'Pending Requirements', value: 100, color: 'orange' },
-  ];
-
-  const recentActivity = [
-    { date: '2026-03-10', description: 'New SHS Enrollees (STEM)', category: 'Enrollment', count: 15 },
-    { date: '2026-03-09', description: 'Requirement Completion (ICT)', category: 'Records', count: 8 },
-    { date: '2026-03-08', description: 'College Transfer (BSE)', category: 'Enrollment', count: 5 },
-  ];
+export default function Report({ onLogout, loggedInUsername, loggedInRole = 'Admin', canAccessBackup = true }: ReportProps) {
+  const displayName = loggedInUsername.trim() || 'Administrator';
+  const userInitials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((namePart) => namePart[0].toUpperCase())
+    .join('');
 
   const [formData, setFormData] = useState<ReportFormData>({
     subject: '',
@@ -81,10 +79,10 @@ export default function Report({ onLogout }: ReportProps) {
       {/* Sidebar */}
       <aside className="sidebar">
         <div className="sidebar-header">
-          <div className="user-avatar">LG</div>
+          <div className="user-avatar">{userInitials}</div>
           <div className="user-info">
-            <h3>Liza Mae Guyo</h3>
-            <p>Branch administrator</p>
+            <h3>{displayName}</h3>
+            <p>{loggedInRole === 'Registrar' ? 'Registrar' : 'Branch administrator'}</p>
             <p className="branch">Bacoor Branch</p>
           </div>
         </div>
@@ -102,6 +100,11 @@ export default function Report({ onLogout }: ReportProps) {
               </NavLink>
             </li>
             <li>
+              <NavLink to="/grades" className={({ isActive }) => (isActive ? 'active' : '')}>
+                Grades
+              </NavLink>
+            </li>
+            <li>
               <NavLink to="/enrollees" className={({ isActive }) => (isActive ? 'active' : '')}>
                 Enrollees
               </NavLink>
@@ -112,20 +115,22 @@ export default function Report({ onLogout }: ReportProps) {
               </NavLink>
             </li>
             <li>
+              <NavLink to="/archive" className={({ isActive }) => (isActive ? 'active' : '')}>
+                Trash
+              </NavLink>
+            </li>
+            <li>
               <NavLink to="/report" className={({ isActive }) => (isActive ? 'active' : '')}>
                 Report
               </NavLink>
             </li>
-            <li>
-              <NavLink to="/backup" className={({ isActive }) => (isActive ? 'active' : '')}>
-                Backup
-              </NavLink>
-            </li>
-            <li>
-              <NavLink to="/grades" className={({ isActive }) => (isActive ? 'active' : '')}>
-                Grades
-              </NavLink>
-            </li>
+            {canAccessBackup ? (
+              <li>
+                <NavLink to="/backup" className={({ isActive }) => (isActive ? 'active' : '')}>
+                  Backup
+                </NavLink>
+              </li>
+            ) : null}
           </ul>
         </nav>
 
@@ -142,16 +147,6 @@ export default function Report({ onLogout }: ReportProps) {
           <h1>System Reports</h1>
           <p>Generate and view summary reports of school data.</p>
         </header>
-
-        {/* Summary Cards */}
-        <div className="report-stats-grid">
-          {summary.map((stat, index) => (
-            <div key={index} className={`stat-card ${stat.color}`}>
-              <div className="stat-label">{stat.label}</div>
-              <div className="stat-value">{stat.value}</div>
-            </div>
-          ))}
-        </div>
 
         {/* Report Form */}
         <div className="report-form-card">
@@ -217,36 +212,6 @@ export default function Report({ onLogout }: ReportProps) {
           </form>
         </div>
 
-        {/* Recent Activity Table */}
-        <div className="table-container">
-          <div className="report-table-header">
-            <h3>Recent Enrollment Activity</h3>
-            <button className="print-btn" onClick={() => window.print()}>
-              Print Report
-            </button>
-          </div>
-
-          <table className="report-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Description</th>
-                <th>Category</th>
-                <th>Total Count</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recentActivity.map((item, index) => (
-                <tr key={index}>
-                  <td>{item.date}</td>
-                  <td>{item.description}</td>
-                  <td>{item.category}</td>
-                  <td>{item.count}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       </main>
     </div>
   );

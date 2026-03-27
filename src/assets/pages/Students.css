@@ -1,4 +1,55 @@
 /* GLOBAL LAYOUT */
+.dashboard-layout {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+  background: #f3f4f6;
+  position: relative;
+}
+
+.sidebar {
+  width: 280px;
+  background: #1f4aa8;
+  color: #ffffff;
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 100%;
+  z-index: 1200;
+  transition: transform 0.3s ease-in-out;
+  overflow-y: auto;
+  box-shadow: 2px 0 10px rgba(0, 0, 0, 0.18);
+}
+
+.sidebar:not(.open) {
+  transform: translateX(-100%);
+}
+
+.menu-toggle {
+  display: none;
+  background: #1f4aa8;
+  border: none;
+  color: #ffffff;
+  font-size: 24px;
+  cursor: pointer;
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 1400;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.18);
+}
+
+.mobile-sidebar-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.4);
+  border: none;
+  z-index: 1100;
+}
+
 .students-page {
   display: flex;
   min-height: 100vh;
@@ -18,6 +69,15 @@
 
 /* Desktop Sidebar Offset */
 @media (min-width: 1024px) {
+  .sidebar {
+    transform: translateX(0) !important;
+  }
+
+  .menu-toggle,
+  .mobile-sidebar-overlay {
+    display: none;
+  }
+
   .students-content {
     margin-left: 280px;
     max-width: calc(100% - 280px);
@@ -170,6 +230,18 @@ th {
   white-space: nowrap;
 }
 
+.table-sort-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
 td {
   padding: 18px 16px;
   font-size: 14px;
@@ -211,7 +283,8 @@ td:last-child {
 
 /* STATUS BADGES */
 .status-complete,
-.status-incomplete {
+.status-incomplete,
+.status-archived {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -232,6 +305,11 @@ td:last-child {
 .status-incomplete {
   background: #fee2e2;
   color: #b91c1c;
+}
+
+.status-archived {
+  background: #e5e7eb;
+  color: #374151;
 }
 
 /* ACTION BUTTONS */
@@ -274,17 +352,21 @@ td:last-child {
   background: #fde68a;
 }
 
-.action-btn.delete {
-  background: #fee2e2;
-  color: #b91c1c;
+.action-btn.archive {
+  background: #e5e7eb;
+  color: #374151;
 }
 
-.action-btn.delete:hover {
-  background: #fecaca;
+.action-btn.archive:hover {
+  background: #d1d5db;
 }
 
 /* MOBILE ADJUSTMENTS */
 @media (max-width: 1023px) {
+  .menu-toggle {
+    display: block;
+  }
+
   .students-content {
     margin-left: 0;
     padding: 80px 20px 24px;
@@ -435,7 +517,7 @@ td:last-child {
 
 .cancel-btn,
 .save-btn,
-.delete-confirm-btn {
+.archive-confirm-btn {
   min-width: 120px;
   padding: 11px 20px;
   font-size: 14px;
@@ -471,13 +553,13 @@ td:last-child {
   opacity: 0.7;
 }
 
-.delete-confirm-btn {
-  background: #ef4444;
+.archive-confirm-btn {
+  background: #6b7280;
   color: #ffffff;
 }
 
-.delete-confirm-btn:hover {
-  background: #dc2626;
+.archive-confirm-btn:hover {
+  background: #4b5563;
   transform: translateY(-1px);
 }
 
@@ -493,8 +575,8 @@ td:last-child {
   display: block;
 }
 
-/* DELETE CONFIRM MODAL */
-.delete-confirm-modal {
+/* ARCHIVE CONFIRM MODAL */
+.archive-confirm-modal {
   max-width: 430px;
   text-align: center;
 }

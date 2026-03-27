@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Student
+from .models import Student, GradeTemplate
 
 @admin.register(Student)
 class StudentAdmin(admin.ModelAdmin):
@@ -26,5 +26,14 @@ class StudentAdmin(admin.ModelAdmin):
 		}),
 	)
 	ordering = ('-created_at',)
+
+
+@admin.register(GradeTemplate)
+class GradeTemplateAdmin(admin.ModelAdmin):
+	list_display = ('template_type', 'file', 'is_active', 'created_at', 'updated_at')
+	list_filter = ('template_type', 'is_active', 'created_at')
+	search_fields = ('file',)
+	readonly_fields = ('created_at', 'updated_at')
+	ordering = ('template_type', '-created_at')
 
 # Register your models here.

@@ -1,28 +1,134 @@
 import { useState, useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { NavLink } from 'react-router-dom';
 import './Students.css';
 
 interface StudentsProps {
   onLogout: () => void;
+  loggedInUsername: string;
+  loggedInRole?: 'Admin' | 'Registrar';
+  canAccessBackup?: boolean;
 }
 
 interface Student {
+  recordId?: number;
   id: string;
   name: string;
   program: string;
   yearLevel: string;
+  section?: string;
+  shsTrackType?: string;
+  strandOrCourse?: string;
   documentSubmitted: string;
   contact: string;
   email: string;
   address: string;
-  status: 'Complete' | 'Incomplete';
+  status: 'Complete' | 'Incomplete' | 'Archived';
+}
+
+interface ApiStudent {
+  id: number;
+  student_id: string;
+  first_name: string;
+  middle_name?: string | null;
+  last_name: string;
+  full_name?: string;
+  email: string;
+  phone?: string | null;
+  program: string;
+  year_level: string;
+  strand_or_course?: string | null;
+  address?: string | null;
+  contact?: string | null;
+  status: string;
+  document_submitted_date?: string | null;
 }
 
 const STORAGE_KEY = 'aics-students';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const STUDENTS_API_URL = `${API_BASE_URL}/api/students/`;
 
-export default function Students({ onLogout }: StudentsProps) {
-  const location = useLocation();
+const splitFullName = (fullName: string) => {
+  const normalizedName = fullName.trim().replace(/\s+/g, ' ');
+  const parts = normalizedName.split(' ').filter(Boolean);
+
+  if (parts.length < 2) {
+    return {
+      firstName: normalizedName,
+      middleName: '',
+      lastName: '',
+    };
+  }
+
+  const firstName = parts[0];
+  const lastName = parts[parts.length - 1];
+  const middleName = parts.slice(1, -1).join(' ');
+
+  return { firstName, middleName, lastName };
+};
+
+const mapApiStatusToUiStatus = (status: string): Student['status'] => {
+  if (status === 'Inactive') return 'Archived';
+  if (status === 'Complete') return 'Complete';
+  return 'Incomplete';
+};
+
+const mapUiStatusToApiStatus = (status: Student['status']): string => {
+  if (status === 'Archived') return 'Inactive';
+  return status;
+};
+
+const mapApiStudentToStudent = (apiStudent: ApiStudent): Student => {
+  const fullName =
+    (apiStudent.full_name || `${apiStudent.first_name || ''} ${apiStudent.middle_name || ''} ${apiStudent.last_name || ''}`)
+      .trim()
+      .replace(/\s+/g, ' ');
+
+  return {
+    recordId: apiStudent.id,
+    id: apiStudent.student_id,
+    name: fullName,
+    program: apiStudent.program || '',
+    yearLevel: apiStudent.year_level || '',
+    shsTrackType: '',
+    strandOrCourse: apiStudent.strand_or_course || '',
+    documentSubmitted: apiStudent.document_submitted_date || '',
+    contact: apiStudent.contact || apiStudent.phone || '',
+    email: apiStudent.email || '',
+    address: apiStudent.address || '',
+    status: mapApiStatusToUiStatus(apiStudent.status),
+  };
+};
+
+const mapStudentToApiPayload = (student: Student) => {
+  const { firstName, middleName, lastName } = splitFullName(student.name);
+
+  return {
+    student_id: student.id,
+    first_name: firstName,
+    middle_name: middleName || '',
+    last_name: lastName,
+    email: student.email,
+    phone: student.contact,
+    contact: student.contact,
+    program: student.program,
+    year_level: student.yearLevel,
+    strand_or_course: student.strandOrCourse || null,
+    address: student.address,
+    status: mapUiStatusToApiStatus(student.status),
+    document_submitted_date: student.documentSubmitted || null,
+  };
+};
+
+export default function Students({ onLogout, loggedInUsername, loggedInRole = 'Admin', canAccessBackup = true }: StudentsProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const displayName = loggedInUsername.trim() || 'Administrator';
+  const userInitials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((namePart) => namePart[0].toUpperCase())
+    .join('');
   const [searchTerm, setSearchTerm] = useState('');
   const [filterProgram, setFilterProgram] = useState('All Programs');
   const [filterYearLevel, setFilterYearLevel] = useState('');
@@ -30,9 +136,13 @@ export default function Students({ onLogout }: StudentsProps) {
   const [filterStatus, setFilterStatus] = useState('All');
   const [isAddEditModalOpen, setIsAddEditModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const [studentToDelete, setStudentToDelete] = useState<string | null>(null);
+  const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
+  const [studentToArchive, setStudentToArchive] = useState<string | null>(null);
   const [viewingStudent, setViewingStudent] = useState<Student | null>(null); // ← NEW: for view details
+  const [shsTrackType, setShsTrackType] = useState('');
+  const [programSpecialization, setProgramSpecialization] = useState('');
+  const [sortField, setSortField] = useState<'id'>('id');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
 
   // Form state for add/edit
   const [formData, setFormData] = useState<Student>({
@@ -40,6 +150,8 @@ export default function Students({ onLogout }: StudentsProps) {
     name: '',
     program: '',
     yearLevel: '',
+    shsTrackType: '',
+    strandOrCourse: '',
     documentSubmitted: '',
     contact: '',
     email: '',
@@ -60,53 +172,66 @@ export default function Students({ onLogout }: StudentsProps) {
         console.error('Failed to load students', e);
       }
     }
-    return [
-      {
-        id: '20208678',
-        name: 'Kenneth Lyle D. Sohot',
-        program: 'SHS',
-        yearLevel: 'G11',
-        documentSubmitted: '2026-05-17',
-        contact: '0956-548-5863',
-        email: 'kenneth.sohot@email.com',
-        address: '123 Main St, Bacoor, Cavite',
-        status: 'Complete',
-      },
-      {
-        id: '20204448',
-        name: 'Neil John Y. Velasco',
-        program: 'College',
-        yearLevel: '2nd Year',
-        documentSubmitted: '2026-07-02',
-        contact: '0922-555-7890',
-        email: 'neil.velasco@email.com',
-        address: '456 Oak Ave, Bacoor, Cavite',
-        status: 'Complete',
-      },
-      {
-        id: '20203223',
-        name: 'Queenie Mier L. Senantes',
-        program: 'College',
-        yearLevel: '4th Year',
-        documentSubmitted: '2026-03-29',
-        contact: '0998-132-1234',
-        email: 'queenie.senantes@email.com',
-        address: '789 Pine Rd, Bacoor, Cavite',
-        status: 'Incomplete',
-      },
-      {
-        id: '20203224',
-        name: 'Dean Paul D. Quiyo',
-        program: 'College',
-        yearLevel: '4th Year',
-        documentSubmitted: '2026-03-29',
-        contact: '0998-132-1234',
-        email: 'dean.quiyo@email.com',
-        address: '321 Elm St, Bacoor, Cavite',
-        status: 'Incomplete',
-      },
-    ];
+    return [];
   });
+
+  const loadStudents = async () => {
+    setIsLoading(true);
+
+    try {
+      const fetchedStudents: ApiStudent[] = [];
+      let nextPageUrl: string | null = STUDENTS_API_URL;
+
+      while (nextPageUrl) {
+        const response = await fetch(nextPageUrl);
+        if (!response.ok) {
+          throw new Error('Failed to load students from backend.');
+        }
+
+        const payload = await response.json();
+
+        if (Array.isArray(payload)) {
+          fetchedStudents.push(...payload);
+          nextPageUrl = null;
+        } else {
+          const results = Array.isArray(payload.results) ? payload.results : [];
+          fetchedStudents.push(...results);
+          nextPageUrl = typeof payload.next === 'string' && payload.next ? payload.next : null;
+        }
+      }
+
+      setStudents(fetchedStudents.map(mapApiStudentToStudent));
+    } catch (error) {
+      console.error('Failed to fetch students', error);
+      alert('Unable to load students from backend. Showing local data if available.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadStudents();
+  }, []);
+
+  useEffect(() => {
+    if (window.innerWidth < 1024 && isMenuOpen) {
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = '';
+      };
+    }
+
+    document.body.style.overflow = '';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isMenuOpen]);
+
+  const closeMenuOnMobile = () => {
+    if (window.innerWidth < 1024) {
+      setIsMenuOpen(false);
+    }
+  };
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(students));
@@ -121,11 +246,53 @@ export default function Students({ onLogout }: StudentsProps) {
       student.contact.toLowerCase().includes(search);
 
     const matchesProgram = filterProgram === 'All Programs' || student.program === filterProgram;
-    const matchesYearLevel = filterYearLevel === '' || student.yearLevel.toLowerCase().includes(filterYearLevel.toLowerCase());
-    const matchesStatus = filterStatus === 'All' || student.status === filterStatus;
+    const matchesYearLevel = filterYearLevel === '' || student.yearLevel === filterYearLevel;
+    const matchesSection = filterSection === '' || (student.section || '') === filterSection;
+    const matchesStatus =
+      student.status !== 'Archived' &&
+      (filterStatus === 'All' || student.status === filterStatus);
 
-    return matchesSearch && matchesProgram && matchesYearLevel && matchesStatus;
+    return matchesSearch && matchesProgram && matchesYearLevel && matchesSection && matchesStatus;
   });
+
+  const sortedStudents = [...filteredStudents].sort((left, right) => {
+    const leftValue = String(left[sortField] ?? '').toLowerCase();
+    const rightValue = String(right[sortField] ?? '').toLowerCase();
+
+    if (sortField === 'id') {
+      const leftNumber = Number(left.id);
+      const rightNumber = Number(right.id);
+      if (Number.isFinite(leftNumber) && Number.isFinite(rightNumber)) {
+        return sortDirection === 'asc' ? leftNumber - rightNumber : rightNumber - leftNumber;
+      }
+    }
+
+    if (leftValue < rightValue) return sortDirection === 'asc' ? -1 : 1;
+    if (leftValue > rightValue) return sortDirection === 'asc' ? 1 : -1;
+    return 0;
+  });
+
+  const toggleSort = (field: 'id') => {
+    if (sortField === field) {
+      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+      return;
+    }
+
+    setSortField(field);
+    setSortDirection('asc');
+  };
+
+  const sortIndicator = (field: 'id') => {
+    if (sortField !== field) return '↕';
+    return sortDirection === 'asc' ? '↑' : '↓';
+  };
+
+  const yearLevelOptions = Array.from(new Set(students.map((student) => student.yearLevel)))
+    .filter((yearLevelOption) => yearLevelOption !== 'Academic Track' && yearLevelOption !== 'G12')
+    .sort();
+  const sectionOptions = Array.from(
+    new Set(students.map((student) => student.section).filter((section): section is string => Boolean(section)))
+  ).sort();
 
   // Validation
   const validateForm = () => {
@@ -137,39 +304,120 @@ export default function Students({ onLogout }: StudentsProps) {
       errors.id = 'This ID already exists';
     }
 
-    if (!formData.name.trim()) errors.name = 'Full Name is required';
+    if (!formData.name.trim()) {
+      errors.name = 'Full Name is required';
+    } else {
+      const { lastName } = splitFullName(formData.name);
+      if (!lastName) {
+        errors.name = 'Please provide at least first and last name';
+      }
+    }
+
+    if (!formData.email.trim()) {
+      errors.email = 'Email is required';
+    }
+
     if (!formData.program.trim()) errors.program = 'Program is required';
     if (!formData.yearLevel.trim()) errors.yearLevel = 'Year Level is required';
+    if (formData.program === 'SHS' && !formData.shsTrackType?.trim()) {
+      errors.yearLevel = 'Track is required for SHS';
+    } else if (
+      (formData.program === 'SHS' || formData.program === 'College') &&
+      !formData.strandOrCourse?.trim()
+    ) {
+      errors.yearLevel =
+        formData.program === 'SHS'
+          ? 'Specialization is required for SHS'
+          : 'Course selection is required for College';
+    }
 
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
 
-  const isFormValid =
-    formData.id.trim() !== '' &&
-    formData.name.trim() !== '' &&
-    formData.program.trim() !== '' &&
-    formData.yearLevel.trim() !== '' &&
-    !Object.values(formErrors).some((error) => Boolean(error));
+  const generateNextStudentId = () => {
+    const numericIds = students
+      .map((student) => Number(student.id))
+      .filter((idNumber) => Number.isFinite(idNumber));
+
+    if (numericIds.length === 0) {
+      return '20200001';
+    }
+
+    return String(Math.max(...numericIds) + 1);
+  };
 
   // Open add/edit modal
   const openAddEditModal = (student?: Student) => {
     if (student) {
-      setEditingStudent(student);
-      setFormData(student);
+      if (student.program === 'SHS') {
+        let resolvedTrackType = student.shsTrackType || '';
+        let resolvedSpecialization = student.strandOrCourse || '';
+        let resolvedYearLevel = student.yearLevel;
+
+        if (!resolvedTrackType) {
+          if (student.yearLevel === 'Academic Track' || student.yearLevel.startsWith('Academic Track')) {
+            resolvedTrackType = 'Academic Track';
+          } else if (
+            student.yearLevel === 'Technical Professional Track' ||
+            student.yearLevel.startsWith('Technical Professional Track')
+          ) {
+            resolvedTrackType = 'Technical Professional Track';
+          }
+        }
+
+        if (!resolvedSpecialization && student.yearLevel.startsWith('Academic Track - ')) {
+          resolvedSpecialization = student.yearLevel.replace('Academic Track - ', '');
+        } else if (!resolvedSpecialization && student.yearLevel.startsWith('Technical Professional Track - ')) {
+          resolvedSpecialization = student.yearLevel.replace('Technical Professional Track - ', '');
+        }
+
+        if (
+          student.yearLevel === 'Academic Track' ||
+          student.yearLevel === 'Technical Professional Track' ||
+          student.yearLevel.startsWith('Academic Track - ') ||
+          student.yearLevel.startsWith('Technical Professional Track - ')
+        ) {
+          resolvedYearLevel = '';
+        }
+
+        setEditingStudent(student);
+        setFormData({
+          ...student,
+          yearLevel: resolvedYearLevel,
+          shsTrackType: resolvedTrackType,
+          strandOrCourse: resolvedSpecialization,
+        });
+        setShsTrackType(resolvedTrackType);
+        setProgramSpecialization(resolvedSpecialization);
+      } else {
+        setEditingStudent(student);
+        setFormData(student);
+        if (student.program === 'College') {
+          setShsTrackType('');
+          setProgramSpecialization(student.strandOrCourse || 'BS ENTREPRENEURSHIP');
+        } else {
+          setShsTrackType('');
+          setProgramSpecialization('');
+        }
+      }
     } else {
       setEditingStudent(null);
       setFormData({
-        id: '',
+        id: generateNextStudentId(),
         name: '',
         program: '',
         yearLevel: '',
+        shsTrackType: '',
+        strandOrCourse: '',
         documentSubmitted: '',
         contact: '',
         email: '',
         address: '',
         status: 'Incomplete',
       });
+      setShsTrackType('');
+      setProgramSpecialization('');
     }
     setFormErrors({});
     setIsAddEditModalOpen(true);
@@ -178,7 +426,23 @@ export default function Students({ onLogout }: StudentsProps) {
   // Handle form change
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    if (name === 'program') {
+      if (value === 'SHS') {
+        setFormData((prev) => ({ ...prev, program: value, yearLevel: '', shsTrackType: '', strandOrCourse: '' }));
+        setShsTrackType('');
+        setProgramSpecialization('');
+      } else if (value === 'College') {
+        setFormData((prev) => ({ ...prev, program: value, yearLevel: '', shsTrackType: '', strandOrCourse: '' }));
+        setShsTrackType('');
+        setProgramSpecialization('');
+      } else {
+        setFormData((prev) => ({ ...prev, program: value, yearLevel: prev.yearLevel || '', shsTrackType: '', strandOrCourse: '' }));
+        setShsTrackType('');
+        setProgramSpecialization('');
+      }
+    } else {
+      setFormData((prev) => ({ ...prev, [name]: value }));
+    }
     setFormErrors((prev) => {
       const next = { ...prev };
       delete next[name as keyof Student];
@@ -186,39 +450,134 @@ export default function Students({ onLogout }: StudentsProps) {
     });
   };
 
+  const handleShsTrackTypeChange = (value: string) => {
+    setShsTrackType(value);
+    setProgramSpecialization('');
+    setFormData((prev) => ({ ...prev, shsTrackType: value, strandOrCourse: '' }));
+    setFormErrors((prev) => {
+      const next = { ...prev };
+      delete next.yearLevel;
+      return next;
+    });
+  };
+
+  const handleProgramSpecializationChange = (value: string) => {
+    setProgramSpecialization(value);
+    setFormData((prev) => ({ ...prev, strandOrCourse: value }));
+    setFormErrors((prev) => {
+      const next = { ...prev };
+      delete next.yearLevel;
+      return next;
+    });
+  };
+
+  const handleCollegeYearLevelChange = (value: string) => {
+    setFormData((prev) => ({ ...prev, yearLevel: value }));
+    setFormErrors((prev) => {
+      const next = { ...prev };
+      delete next.yearLevel;
+      return next;
+    });
+  };
+
   // Submit add/edit
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validateForm()) return;
 
-    if (editingStudent) {
+    try {
+      if (editingStudent?.recordId) {
+        const response = await fetch(`${STUDENTS_API_URL}${editingStudent.recordId}/`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(mapStudentToApiPayload(formData)),
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(errorData?.detail || 'Failed to update student.');
+        }
+      } else if (editingStudent && !editingStudent.recordId) {
+        throw new Error('This student record is not linked to backend yet. Please refresh and try again.');
+      } else {
+        const response = await fetch(STUDENTS_API_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(mapStudentToApiPayload(formData)),
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          const firstError = Object.values(errorData).find((value) => Array.isArray(value)) as string[] | undefined;
+          throw new Error(firstError?.[0] || 'Failed to create student.');
+        }
+      }
+
+      await loadStudents();
+      setIsAddEditModalOpen(false);
+    } catch (error) {
+      console.error('Failed to save student', error);
+      const message = error instanceof Error ? error.message : 'Unable to save student.';
+      alert(message);
+    }
+  };
+
+  // Open archive modal
+  const openArchiveConfirm = (id: string) => {
+    setStudentToArchive(id);
+    setIsArchiveModalOpen(true);
+  };
+
+  const confirmArchive = async () => {
+    if (!studentToArchive) {
+      setIsArchiveModalOpen(false);
+      return;
+    }
+
+    const student = students.find((record) => record.id === studentToArchive);
+
+    if (!student?.recordId) {
       setStudents((prev) =>
-        prev.map((s) => (s.id === editingStudent.id ? { ...formData } : s))
+        prev.map((record) =>
+          record.id === studentToArchive ? { ...record, status: 'Archived' } : record
+        )
       );
-    } else {
-      setStudents((prev) => [...prev, { ...formData }]);
+      setIsArchiveModalOpen(false);
+      setStudentToArchive(null);
+      return;
     }
 
-    setIsAddEditModalOpen(false);
-  };
+    try {
+      const response = await fetch(`${STUDENTS_API_URL}${student.recordId}/`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ status: 'Inactive' }),
+      });
 
-  // Open delete modal
-  const openDeleteConfirm = (id: string) => {
-    setStudentToDelete(id);
-    setIsDeleteModalOpen(true);
-  };
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData?.detail || 'Failed to move student to Trash.');
+      }
 
-  const confirmDelete = () => {
-    if (studentToDelete) {
-      setStudents((prev) => prev.filter((s) => s.id !== studentToDelete));
+      await loadStudents();
+      setIsArchiveModalOpen(false);
+      setStudentToArchive(null);
+    } catch (error) {
+      console.error('Failed to archive student', error);
+      const message = error instanceof Error ? error.message : 'Unable to move student to Trash.';
+      alert(message);
     }
-    setIsDeleteModalOpen(false);
-    setStudentToDelete(null);
   };
 
-  const cancelDelete = () => {
-    setIsDeleteModalOpen(false);
-    setStudentToDelete(null);
+  const cancelArchive = () => {
+    setIsArchiveModalOpen(false);
+    setStudentToArchive(null);
   };
 
   // NEW: Open view details modal
@@ -230,51 +589,110 @@ export default function Students({ onLogout }: StudentsProps) {
     setViewingStudent(null);
   };
 
+  const handleEditFromView = () => {
+    if (!viewingStudent) return;
+    const selectedStudent = viewingStudent;
+    closeViewModal();
+    openAddEditModal(selectedStudent);
+  };
+
+  const getShsTrackAndSpecialization = (student: Student) => {
+    const trackTypeFromYearLevel =
+      student.yearLevel === 'Academic Track' || student.yearLevel.startsWith('Academic Track')
+        ? 'Academic Track'
+        : student.yearLevel === 'Technical Professional Track' || student.yearLevel.startsWith('Technical Professional Track')
+          ? 'Technical Professional Track'
+          : '';
+
+    const specializationFromYearLevel = student.yearLevel.startsWith('Academic Track - ')
+      ? student.yearLevel.replace('Academic Track - ', '')
+      : student.yearLevel.startsWith('Technical Professional Track - ')
+        ? student.yearLevel.replace('Technical Professional Track - ', '')
+        : '';
+
+    const trackType = student.shsTrackType || trackTypeFromYearLevel;
+    const specialization = student.strandOrCourse || specializationFromYearLevel;
+
+    return { trackType, specialization };
+  };
+
+  const getShsTrackDisplay = (student: Student) => {
+    const { trackType } = getShsTrackAndSpecialization(student);
+
+    return trackType || '—';
+  };
+
+  const getShsSpecializationDisplay = (student: Student) => {
+    const { specialization } = getShsTrackAndSpecialization(student);
+
+    return specialization || '—';
+  };
+
+  const getShsYearLevelDisplay = (student: Student) => {
+    if (
+      student.yearLevel === 'Academic Track' ||
+      student.yearLevel === 'Technical Professional Track' ||
+      student.yearLevel.startsWith('Academic Track - ') ||
+      student.yearLevel.startsWith('Technical Professional Track - ')
+    ) {
+      return '—';
+    }
+
+    return student.yearLevel || '—';
+  };
+
   return (
     <div className="dashboard-layout">
       {/* Sidebar */}
       <aside className={`sidebar ${isMenuOpen ? 'open' : ''}`}>
         <div className="sidebar-header">
-          <div className="user-avatar">LG</div>
+          <div className="user-avatar">{userInitials}</div>
           <div className="user-info">
-            <h3>Liza Mae Guyo</h3>
-            <p>Branch administrator</p>
+            <h3>{displayName}</h3>
+            <p>{loggedInRole === 'Registrar' ? 'Registrar' : 'Branch administrator'}</p>
             <p className="branch">Bacoor Branch</p>
           </div>
         </div>
 
         <nav className="sidebar-nav">
           <ul>
-            <li className={location.pathname === '/dashboard' ? 'active' : ''}>
-              <Link to="/dashboard">Dashboard</Link>
+            <li>
+              <NavLink to="/dashboard" className={({ isActive }) => (isActive ? 'active' : '')} onClick={closeMenuOnMobile}>Dashboard</NavLink>
             </li>
-            <li className={location.pathname === '/students' ? 'active' : ''}>
-              <Link to="/students">Students</Link>
+            <li>
+              <NavLink to="/students" className={({ isActive }) => (isActive ? 'active' : '')} onClick={closeMenuOnMobile}>Students</NavLink>
             </li>
-            <li className={location.pathname === '/enrollees' ? 'active' : ''}>
-              <Link to="/enrollees">Enrollees</Link>
+            <li>
+              <NavLink to="/grades" className={({ isActive }) => (isActive ? 'active' : '')} onClick={closeMenuOnMobile}>Grades</NavLink>
             </li>
-            <li className={location.pathname === '/alumni' ? 'active' : ''}>
-              <Link to="/alumni">Alumni</Link>
+            <li>
+              <NavLink to="/enrollees" className={({ isActive }) => (isActive ? 'active' : '')} onClick={closeMenuOnMobile}>Enrollees</NavLink>
             </li>
-            <li className={location.pathname === '/report' ? 'active' : ''}>
-              <Link to="/report">Report</Link>
+            <li>
+              <NavLink to="/alumni" className={({ isActive }) => (isActive ? 'active' : '')} onClick={closeMenuOnMobile}>Alumni</NavLink>
             </li>
-            <li className={location.pathname === '/backup' ? 'active' : ''}>
-              <Link to="/backup">Backup</Link>
+            <li>
+              <NavLink to="/archive" className={({ isActive }) => (isActive ? 'active' : '')} onClick={closeMenuOnMobile}>Trash</NavLink>
             </li>
-            <li className={location.pathname === '/grades' ? 'active' : ''}>
-              <Link to="/grades">Grades</Link>
+            <li>
+              <NavLink to="/report" className={({ isActive }) => (isActive ? 'active' : '')} onClick={closeMenuOnMobile}>Report</NavLink>
             </li>
+            {canAccessBackup ? (
+              <li>
+                <NavLink to="/backup" className={({ isActive }) => (isActive ? 'active' : '')} onClick={closeMenuOnMobile}>Backup</NavLink>
+              </li>
+            ) : null}
           </ul>
         </nav>
 
         <div className="sidebar-footer">
-          <button className="logout-btn" onClick={onLogout}>
+          <button className="logout-btn" onClick={() => { closeMenuOnMobile(); onLogout(); }}>
             → LOGOUT
           </button>
         </div>
       </aside>
+
+      {isMenuOpen ? <button className="mobile-sidebar-overlay" onClick={() => setIsMenuOpen(false)} aria-label="Close menu overlay" /> : null}
 
       {/* Mobile toggle */}
       <button
@@ -289,7 +707,7 @@ export default function Students({ onLogout }: StudentsProps) {
       <main className="students-content">
         <header className="page-header">
           <h1>Students</h1>
-          <p>Manage and view all enrolled students.</p>
+          <p>{isLoading ? 'Loading students from backend...' : 'Manage and view all enrolled students.'}</p>
         </header>
 
         <div className="controls">
@@ -301,42 +719,40 @@ export default function Students({ onLogout }: StudentsProps) {
             className="search-input"
           />
           <button className="add-btn" onClick={() => openAddEditModal()}>
-            + Add New Student
+            {isLoading ? 'Loading...' : '+ Add New Student'}
           </button>
         </div>
 
         <div className="filters">
           <div className="filter-group">
-            <label>Program</label>
+            <label>Academic Level</label>
             <select value={filterProgram} onChange={(e) => setFilterProgram(e.target.value)}>
               <option>All Programs</option>
               <option>SHS</option>
               <option>College</option>
-              <option>STEM</option>
-              <option>ICT</option>
-              <option>ABM</option>
-              <option>HUMSS</option>
-              <option>BS Entrepreneurship</option>
             </select>
           </div>
           <div className="filter-group">
             <label>Year Level</label>
-            <input
-              type="text"
-              placeholder="e.g. G11, 2nd Year"
-              value={filterYearLevel}
-              onChange={(e) => setFilterYearLevel(e.target.value)}
-            />
+            <select value={filterYearLevel} onChange={(e) => setFilterYearLevel(e.target.value)}>
+              <option value="">All Year Levels</option>
+              {yearLevelOptions.map((yearLevelOption) => (
+                <option key={yearLevelOption} value={yearLevelOption}>
+                  {yearLevelOption}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="filter-group">
             <label>Section</label>
-            <input
-              type="text"
-              placeholder="e.g. 011"
-              value={filterSection}
-              onChange={(e) => setFilterSection(e.target.value)}
-              disabled
-            />
+            <select value={filterSection} onChange={(e) => setFilterSection(e.target.value)}>
+              <option value="">All Sections</option>
+              {sectionOptions.map((sectionOption) => (
+                <option key={sectionOption} value={sectionOption}>
+                  {sectionOption}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="filter-group">
             <label>Requirement Status</label>
@@ -352,28 +768,40 @@ export default function Students({ onLogout }: StudentsProps) {
           <table className="students-table">
             <thead>
               <tr>
-                <th>STUDENT ID</th>
-                <th>NAME</th>
-                <th>TYPE (COLLEGE/SHS)</th>
-                <th>GRADE/YEAR</th>
-                <th>DOCUMENT SUBMITTED</th>
-                <th>CONTACT</th>
+                <th>
+                  <button type="button" className="table-sort-btn" onClick={() => toggleSort('id')}>
+                    Student ID {sortIndicator('id')}
+                  </button>
+                </th>
+                <th>Name</th>
+                <th>Course/Track</th>
+                <th>Specialization</th>
+                <th>Grade Year</th>
+                <th>Email</th>
                 <th>STATUS</th>
                 <th>ACTION</th>
               </tr>
             </thead>
             <tbody>
-              {filteredStudents.length > 0 ? (
-                filteredStudents.map((student) => (
+              {sortedStudents.length > 0 ? (
+                sortedStudents.map((student) => (
                   <tr key={student.id}>
                     <td>{student.id}</td>
                     <td>{student.name}</td>
-                    <td>{student.program}</td>
-                    <td>{student.yearLevel}</td>
-                    <td>{student.documentSubmitted}</td>
-                    <td>{student.contact}</td>
+                    <td>{student.program === 'SHS' ? getShsTrackDisplay(student) : (student.strandOrCourse || student.program)}</td>
+                    <td>{student.program === 'SHS' ? getShsSpecializationDisplay(student) : '—'}</td>
+                    <td>{student.program === 'SHS' ? getShsYearLevelDisplay(student) : student.yearLevel}</td>
+                    <td>{student.email}</td>
                     <td>
-                      <span className={student.status === 'Complete' ? 'status-complete' : 'status-incomplete'}>
+                      <span
+                        className={
+                          student.status === 'Complete'
+                            ? 'status-complete'
+                            : student.status === 'Archived'
+                              ? 'status-archived'
+                              : 'status-incomplete'
+                        }
+                      >
                         {student.status}
                       </span>
                     </td>
@@ -384,25 +812,21 @@ export default function Students({ onLogout }: StudentsProps) {
                       >
                         View Details
                       </button>
-                      <button
-                        className="action-btn edit"
-                        onClick={() => openAddEditModal(student)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        className="action-btn delete"
-                        onClick={() => openDeleteConfirm(student.id)}
-                      >
-                        Delete
-                      </button>
+                      {student.status !== 'Archived' ? (
+                        <button
+                          className="action-btn archive"
+                          onClick={() => openArchiveConfirm(student.id)}
+                        >
+                          Trash
+                        </button>
+                      ) : null}
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
                   <td colSpan={8} className="no-results">
-                    No students found matching your search.
+                    {isLoading ? 'Loading students...' : 'No students found matching your search.'}
                   </td>
                 </tr>
               )}
@@ -423,13 +847,12 @@ export default function Students({ onLogout }: StudentsProps) {
 
               <form onSubmit={handleSubmit} className="modal-form">
                 <div className="form-group">
-                  <label>Student ID *</label>
+                  <label>Student ID</label>
                   <input
                     name="id"
                     value={formData.id}
-                    onChange={handleChange}
-                    required
-                    disabled={editingStudent ? true : false}
+                    readOnly
+                    disabled
                     className={formErrors.id ? 'input-error' : ''}
                   />
                   {formErrors.id && <span className="error-text">{formErrors.id}</span>}
@@ -465,14 +888,121 @@ export default function Students({ onLogout }: StudentsProps) {
 
                 <div className="form-group">
                   <label>Year Level *</label>
-                  <input
-                    name="yearLevel"
-                    value={formData.yearLevel}
-                    onChange={handleChange}
-                    required
-                    className={formErrors.yearLevel ? 'input-error' : ''}
-                  />
-                  {formErrors.yearLevel && <span className="error-text">{formErrors.yearLevel}</span>}
+                  {formData.program === 'SHS' ? (
+                    <>
+                      <select
+                        name="yearLevel"
+                        value={formData.yearLevel}
+                        onChange={handleChange}
+                        required
+                        className={formErrors.yearLevel ? 'input-error' : ''}
+                      >
+                        <option value="">Select SHS Year Level</option>
+                        <option value="Grade 11">Grade 11</option>
+                        <option value="Grade 12">Grade 12</option>
+                      </select>
+                      {formErrors.yearLevel === 'Year Level is required' && (
+                        <span className="error-text">{formErrors.yearLevel}</span>
+                      )}
+
+                      <select
+                        value={shsTrackType}
+                        onChange={(e) => handleShsTrackTypeChange(e.target.value)}
+                        required
+                        className={formErrors.yearLevel ? 'input-error' : ''}
+                        style={{ marginTop: '10px' }}
+                      >
+                        <option value="">Select SHS Track</option>
+                        <option value="Academic Track">Academic Track</option>
+                        <option value="Technical Professional Track">Technical Professional Track</option>
+                      </select>
+                      {formErrors.yearLevel === 'Track is required for SHS' && (
+                        <span className="error-text">{formErrors.yearLevel}</span>
+                      )}
+
+                      {shsTrackType === 'Academic Track' ? (
+                        <>
+                          <select
+                            value={programSpecialization}
+                            onChange={(e) => handleProgramSpecializationChange(e.target.value)}
+                            required
+                            className={formErrors.yearLevel ? 'input-error' : ''}
+                            style={{ marginTop: '10px' }}
+                          >
+                            <option value="">Select Academic Track Specialization</option>
+                            <option value="Arts, Social Science and Humanities">
+                              Arts, Social Science and Humanities
+                            </option>
+                            <option value="Business Entrepreneurship">Business Entrepreneurship</option>
+                          </select>
+                          {formErrors.yearLevel === 'Specialization is required for SHS' && (
+                            <span className="error-text">{formErrors.yearLevel}</span>
+                          )}
+                        </>
+                      ) : null}
+
+                      {shsTrackType === 'Technical Professional Track' ? (
+                        <>
+                          <select
+                            value={programSpecialization}
+                            onChange={(e) => handleProgramSpecializationChange(e.target.value)}
+                            required
+                            className={formErrors.yearLevel ? 'input-error' : ''}
+                            style={{ marginTop: '10px' }}
+                          >
+                            <option value="">Select Technical Track Specialization</option>
+                            <option value="ICT SUPPORT AND PROGRAMMING TECHNOLOGIES">
+                              ICT SUPPORT AND PROGRAMMING TECHNOLOGIES
+                            </option>
+                          </select>
+                          {formErrors.yearLevel === 'Specialization is required for SHS' && (
+                            <span className="error-text">{formErrors.yearLevel}</span>
+                          )}
+                        </>
+                      ) : null}
+                    </>
+                  ) : formData.program === 'College' ? (
+                    <>
+                      <select
+                        name="yearLevel"
+                        value={formData.yearLevel}
+                        onChange={(e) => handleCollegeYearLevelChange(e.target.value)}
+                        required
+                        className={formErrors.yearLevel ? 'input-error' : ''}
+                      >
+                        <option value="">Select College Year Level</option>
+                        <option value="1st Year">1st Year</option>
+                        <option value="2nd Year">2nd Year</option>
+                        <option value="3rd Year">3rd Year</option>
+                        <option value="4th Year">4th Year</option>
+                      </select>
+                      {formErrors.yearLevel === 'Year Level is required' && (
+                        <span className="error-text">{formErrors.yearLevel}</span>
+                      )}
+
+                      <select
+                        value={programSpecialization}
+                        onChange={(e) => handleProgramSpecializationChange(e.target.value)}
+                        required
+                        className={formErrors.yearLevel ? 'input-error' : ''}
+                        style={{ marginTop: '10px' }}
+                      >
+                        <option value="">Select Course</option>
+                        <option value="BS ENTREPRENEURSHIP">BS ENTREPRENEURSHIP</option>
+                      </select>
+                      {formErrors.yearLevel === 'Course selection is required for College' && (
+                        <span className="error-text">{formErrors.yearLevel}</span>
+                      )}
+                    </>
+                  ) : (
+                    <input
+                      name="yearLevel"
+                      value={formData.yearLevel}
+                      onChange={handleChange}
+                      required
+                      className={formErrors.yearLevel ? 'input-error' : ''}
+                    />
+                  )}
                 </div>
 
                 <div className="form-group">
@@ -531,7 +1061,7 @@ export default function Students({ onLogout }: StudentsProps) {
                   <button type="button" className="cancel-btn" onClick={() => setIsAddEditModalOpen(false)}>
                     Cancel
                   </button>
-                  <button type="submit" className="save-btn" disabled={!isFormValid}>
+                  <button type="submit" className="save-btn">
                     {editingStudent ? 'Update Student' : 'Save Student'}
                   </button>
                 </div>
@@ -598,7 +1128,9 @@ export default function Students({ onLogout }: StudentsProps) {
                     className={
                       viewingStudent.status === 'Complete'
                         ? 'status-complete'
-                        : 'status-incomplete'
+                        : viewingStudent.status === 'Archived'
+                          ? 'status-archived'
+                          : 'status-incomplete'
                     }
                   >
                     {viewingStudent.status}
@@ -607,6 +1139,9 @@ export default function Students({ onLogout }: StudentsProps) {
               </div>
 
               <div className="modal-actions">
+                <button type="button" className="save-btn" onClick={handleEditFromView}>
+                  Edit
+                </button>
                 <button type="button" className="cancel-btn" onClick={closeViewModal}>
                   Close
                 </button>
@@ -615,32 +1150,32 @@ export default function Students({ onLogout }: StudentsProps) {
           </div>
         )}
 
-        {/* Delete Confirmation Modal */}
-        {isDeleteModalOpen && (
+        {/* Archive Confirmation Modal */}
+        {isArchiveModalOpen && (
           <div className="modal-overlay">
-            <div className="modal delete-confirm-modal">
+            <div className="modal archive-confirm-modal">
               <div className="modal-header">
-                <h2>Confirm Delete</h2>
-                <button className="modal-close" onClick={cancelDelete}>
+                <h2>Confirm Trash</h2>
+                <button className="modal-close" onClick={cancelArchive}>
                   ×
                 </button>
               </div>
 
               <div className="modal-body">
-                <p>Are you sure you want to delete this student?</p>
+                <p>Are you sure you want to move this student to Trash?</p>
                 <p className="student-info">
-                  <strong>{students.find((s) => s.id === studentToDelete)?.name}</strong> <br />
-                  (ID: {studentToDelete})
+                  <strong>{students.find((s) => s.id === studentToArchive)?.name}</strong> <br />
+                  (ID: {studentToArchive})
                 </p>
-                <p>This action cannot be undone.</p>
+                <p>This student will be hidden from Active records.</p>
               </div>
 
               <div className="modal-actions">
-                <button type="button" className="cancel-btn" onClick={cancelDelete}>
+                <button type="button" className="cancel-btn" onClick={cancelArchive}>
                   Cancel
                 </button>
-                <button type="button" className="delete-confirm-btn" onClick={confirmDelete}>
-                  Yes, Delete
+                <button type="button" className="archive-confirm-btn" onClick={confirmArchive}>
+                  Yes, Move to Trash
                 </button>
               </div>
             </div>

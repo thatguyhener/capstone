@@ -75,6 +75,14 @@
   box-shadow: 0 8px 18px rgba(15, 23, 42, 0.18);
 }
 
+.mobile-sidebar-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.4);
+  border: none;
+  z-index: 1050;
+}
+
 @media (max-width: 1023px) {
   .menu-toggle {
     display: block;
@@ -209,6 +217,18 @@
   border-bottom: 1px solid #e5e7eb;
 }
 
+.alumni-table-sort-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
 .alumni-table td {
   font-size: 14px;
   color: #374151;
@@ -231,6 +251,87 @@
   font-size: 15px;
 }
 
+.archive-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 20px;
+  margin-bottom: 28px;
+  padding: 16px;
+  background: transparent;
+  border-radius: 16px;
+  flex-wrap: wrap;
+}
+
+.pagination-btn {
+  width: 40px;
+  height: 40px;
+  background: #ffffff;
+  color: #111827;
+  border: 2px solid #d1d5db;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 16px;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.pagination-btn:hover:not(:disabled) {
+  background: #f3f4f6;
+  border-color: #9ca3af;
+}
+
+.pagination-btn:disabled {
+  background: #f9fafb;
+  color: #d1d5db;
+  border-color: #e5e7eb;
+  cursor: not-allowed;
+}
+
+.pagination-info {
+  display: none;
+}
+
+.pagination-pages {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.pagination-page {
+  width: 40px;
+  height: 40px;
+  border: 2px solid #d1d5db;
+  background: #ffffff;
+  color: #111827;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 16px;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.pagination-page:hover {
+  background: #f3f4f6;
+  border-color: #9ca3af;
+}
+
+.pagination-page.active {
+  background: #1A3D5C;
+  color: #ffffff;
+  border-color: #ffffff;
+}
+
 /* Mobile adjustments */
 @media (max-width: 1023px) {
   .controls {
@@ -249,6 +350,27 @@
 
   .table-container {
     overflow-x: auto;
+  }
+
+  .archive-pagination {
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .pagination-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 14px;
+  }
+
+  .pagination-page {
+    width: 32px;
+    height: 32px;
+    font-size: 14px;
+  }
+
+  .pagination-info {
+    display: none;
   }
 }
 
@@ -284,6 +406,38 @@
   overflow-y: auto;
   border: 1px solid #e5e7eb;
   box-shadow: 0 24px 48px rgba(0, 0, 0, 0.18);
+}
+
+.student-picker-modal {
+  max-width: 860px;
+}
+
+.modal-table-container {
+  padding: 20px 24px 0;
+  overflow-x: hidden;
+}
+
+.student-picker-modal .alumni-table {
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.student-picker-modal .alumni-table th,
+.student-picker-modal .alumni-table td {
+  padding: 14px 12px;
+}
+
+.student-picker-modal .alumni-table th {
+  white-space: normal;
+}
+
+.student-picker-modal .alumni-table td {
+  word-break: break-word;
+}
+
+.student-picker-modal .save-btn {
+  padding: 8px 14px;
+  white-space: nowrap;
 }
 
 .modal-header {
@@ -395,4 +549,53 @@
 .save-btn:hover {
   background: #2563eb;
   transform: translateY(-1px);
+}
+
+.view-btn {
+  padding: 8px 14px;
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.view-btn:hover {
+  background: #dbeafe;
+}
+
+.view-modal {
+  max-width: 540px;
+}
+
+.modal-body {
+  padding: 24px;
+}
+
+.detail-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.detail-item:last-child {
+  border-bottom: none;
+}
+
+.detail-label {
+  font-weight: 700;
+  color: #374151;
+  min-width: 140px;
+}
+
+.detail-value {
+  color: #111827;
+  text-align: right;
+  flex: 1;
+  word-break: break-word;
 }

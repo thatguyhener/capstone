@@ -4,6 +4,7 @@ import './Backup.css';
 
 interface BackupProps {
   onLogout: () => void;
+  loggedInUsername: string;
 }
 
 interface BackupItem {
@@ -16,9 +17,16 @@ interface BackupItem {
   status: 'Success' | 'Failed' | 'In Progress';
 }
 
-export default function Backup({ onLogout }: BackupProps) {
+export default function Backup({ onLogout, loggedInUsername }: BackupProps) {
   const location = useLocation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const displayName = loggedInUsername.trim() || 'Administrator';
+  const userInitials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((namePart) => namePart[0].toUpperCase())
+    .join('');
 
   const [autoBackupEnabled, setAutoBackupEnabled] = useState(true);
   const [backupTime, setBackupTime] = useState('10:00');
@@ -112,9 +120,9 @@ export default function Backup({ onLogout }: BackupProps) {
       {/* Sidebar */}
       <aside className={`sidebar ${isMenuOpen ? 'open' : ''}`}>
         <div className="sidebar-header">
-          <div className="user-avatar">LG</div>
+          <div className="user-avatar">{userInitials}</div>
           <div className="user-info">
-            <h3>Liza Mae Guyo</h3>
+            <h3>{displayName}</h3>
             <p>Branch administrator</p>
             <p className="branch">Bacoor Branch</p>
           </div>
@@ -132,6 +140,11 @@ export default function Backup({ onLogout }: BackupProps) {
                 Students
               </NavLink>
             </li>
+            <li className={location.pathname === '/grades' ? 'active' : ''}>
+              <NavLink to="/grades" className={({ isActive }) => (isActive ? 'active' : '')}>
+                Grades
+              </NavLink>
+            </li>
             <li className={location.pathname === '/enrollees' ? 'active' : ''}>
               <NavLink to="/enrollees" className={({ isActive }) => (isActive ? 'active' : '')}>
                 Enrollees
@@ -140,6 +153,11 @@ export default function Backup({ onLogout }: BackupProps) {
             <li className={location.pathname === '/alumni' ? 'active' : ''}>
               <NavLink to="/alumni" className={({ isActive }) => (isActive ? 'active' : '')}>
                 Alumni
+              </NavLink>
+            </li>
+            <li className={location.pathname === '/archive' ? 'active' : ''}>
+              <NavLink to="/archive" className={({ isActive }) => (isActive ? 'active' : '')}>
+                Trash
               </NavLink>
             </li>
             <li className={location.pathname === '/report' ? 'active' : ''}>
@@ -151,12 +169,6 @@ export default function Backup({ onLogout }: BackupProps) {
               <NavLink to="/backup" className={({ isActive }) => (isActive ? 'active' : '')}>
                 Backup
               </NavLink>
-            </li>
-            <li className={location.pathname === '/grades' ? 'active' : ''}>
-              <NavLink to="/grades" className={({ isActive }) => (isActive ? 'active' : '')}>
-                Grades
-              </NavLink>
-              
             </li>
           </ul>
         </nav>

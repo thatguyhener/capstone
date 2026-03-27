@@ -105,9 +105,7 @@
   font-size: 15px;
 }
 
-/* ==========================================================================
-   TOP GRID
-   ========================================================================== */
+/* TOP GRID */
 .grades-top-grid {
   display: grid;
   grid-template-columns: 1.2fr 1fr;
@@ -137,9 +135,7 @@
   color: #111827;
 }
 
-/* ==========================================================================
-   UPLOAD CARD
-   ========================================================================== */
+/* UPLOAD CARD */
 .upload-label {
   margin: 18px 0 12px;
   font-size: 14px;
@@ -185,6 +181,28 @@
   word-break: break-word;
 }
 
+.clear-selected-file-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #d1d5db;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #6b7280;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.clear-selected-file-btn:hover {
+  background: #f3f4f6;
+  color: #111827;
+  border-color: #9ca3af;
+}
+
 .upload-note {
   background: #fef3c7;
   color: #92400e;
@@ -220,9 +238,14 @@
   box-shadow: 0 10px 22px rgba(37, 99, 235, 0.2);
 }
 
-/* ==========================================================================
-   TEMPLATE CARD
-   ========================================================================== */
+.upload-btn:disabled {
+  background: #9ca3af;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+/* TEMPLATE CARD */
 .template-description {
   margin: 16px 0 14px;
   font-size: 14px;
@@ -239,6 +262,12 @@
 .template-list li {
   margin-bottom: 10px;
   line-height: 1.5;
+}
+
+.template-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .template-btn {
@@ -260,12 +289,114 @@
   box-shadow: 0 10px 22px rgba(22, 163, 74, 0.18);
 }
 
-/* ==========================================================================
-   PREVIEW CARD
-   ========================================================================== */
+/*PREVIEW CARD */
 .preview-card {
   margin-bottom: 28px;
   overflow: hidden;
+}
+
+.preview-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 1200;
+}
+
+.preview-modal {
+  width: min(1100px, 96vw);
+  max-height: 90vh;
+  overflow: auto;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 18px;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.2);
+}
+
+.preview-modal .preview-card {
+  margin: 0;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.preview-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.preview-modal-header h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: #111827;
+}
+
+.preview-modal-close {
+  width: 34px;
+  height: 34px;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #6b7280;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.preview-modal-close:hover {
+  background: #f3f4f6;
+  color: #111827;
+  border-color: #9ca3af;
+}
+
+.preview-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px 20px 20px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.cancel-preview-btn,
+.proceed-preview-btn {
+  min-width: 120px;
+  height: 42px;
+  border: none;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.cancel-preview-btn {
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.cancel-preview-btn:hover {
+  background: #e5e7eb;
+}
+
+.proceed-preview-btn {
+  background: #3b82f6;
+  color: #ffffff;
+}
+
+.proceed-preview-btn:hover {
+  background: #2563eb;
+  transform: translateY(-1px);
 }
 
 .preview-header {
@@ -368,6 +499,18 @@
   font-size: 12px;
   letter-spacing: 0.04em;
   border-bottom: 1px solid #e5e7eb;
+}
+
+.history-table-sort-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
 }
 
 .grades-table td,

@@ -1,25 +1,44 @@
 import { useState } from 'react';
 import type { SubmitEvent } from 'react';
-import { Link } from 'react-router-dom';
 import './LoginPage.css';
 import aicsLogo from '../../assets/aics-logo.png';
 
 interface LoginPageProps {
-  onLoginSuccess: (username: string) => void;
+  onLoginSuccess: (displayName: string, role: 'Admin' | 'Registrar') => void;
 }
+
+const API_BASE = 'http://localhost:8000/api';
 
 export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e: SubmitEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setError('');
+    setIsLoading(true);
 
-    // Frontend-only temporary login
-    if (username === 'admin' && password === 'aics123') {
-      onLoginSuccess(username);
-    } else {
-      alert('Invalid credentials. Hint: admin / aics123');
+    try {
+      const response = await fetch(`${API_BASE}/login/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok && data.message === 'Login successful') {
+        onLoginSuccess(data.display_name || data.username, data.role === 'Registrar' ? 'Registrar' : 'Admin');
+      } else {
+        setError(data.message || 'Login failed. Please try again.');
+      }
+    } catch (err) {
+      setError('Cannot connect to server. Ensure backend is running on http://localhost:8000');
+      console.error('Login error:', err);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -57,18 +76,20 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
           />
         </div>
 
+        {error && <div className="error-message" style={{ color: '#d32f2f', marginBottom: '10px', textAlign: 'center' }}>{error}</div>}
+
         <div className="forgot-password">
           <a href="#" onClick={(e) => e.preventDefault()}>
             Forgot your password?
           </a>
         </div>
 
-        <button type="submit" className="login-btn">
-          Login
+        <button type="submit" className="login-btn" disabled={isLoading}>
+          {isLoading ? 'Logging in...' : 'Login'}
         </button>
 
         <p className="register-link">
-          Don&apos;t have an account? <Link to="/register">Register</Link>
+          Need access? Coordinate with the admin to create your account.
         </p>
       </form>
     </div>

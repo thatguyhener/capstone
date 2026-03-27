@@ -1,78 +1,173 @@
 import { useState, useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { NavLink } from 'react-router-dom';
 import './Alumni.css';
 
 interface AlumniProps {
   onLogout: () => void;
+  loggedInUsername: string;
+  loggedInRole?: 'Admin' | 'Registrar';
+  canAccessBackup?: boolean;
 }
 
 interface AlumniStudent {
+  recordId?: number;
   id: string;
   fullName: string;
   program: string;
   yearGraduated: string;
   contact: string;
+  becameAlumniOn: string;
 }
 
-export default function Alumni({ onLogout }: AlumniProps) {
-  const location = useLocation();
+interface StudentRecord {
+  recordId?: number;
+  id: string;
+  name: string;
+  program: string;
+  yearLevel: string;
+  strandOrCourse?: string;
+  contact: string;
+  email: string;
+  status?: 'Complete' | 'Incomplete' | 'Archived' | 'Graduated';
+}
+
+interface ApiAlumni {
+  id: number;
+  student_id: string;
+  full_name: string;
+  program: string;
+  year_graduated: string;
+  contact: string;
+  became_alumni_on: string;
+}
+
+interface ApiStudent {
+  id: number;
+  student_id: string;
+  full_name: string;
+  program: string;
+  year_level: string;
+  strand_or_course?: string | null;
+  contact?: string | null;
+  email: string;
+  status: string;
+}
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const ALUMNI_API_URL = `${API_BASE_URL}/api/alumni/`;
+const STUDENTS_API_URL = `${API_BASE_URL}/api/students/`;
+
+export default function Alumni({ onLogout, loggedInUsername, loggedInRole = 'Admin', canAccessBackup = true }: AlumniProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const displayName = loggedInUsername.trim() || 'Administrator';
+  const userInitials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((namePart) => namePart[0].toUpperCase())
+    .join('');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedYear, setSelectedYear] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [viewingAlumni, setViewingAlumni] = useState<AlumniStudent | null>(null);
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [isLoading, setIsLoading] = useState(false);
 
-  const [formData, setFormData] = useState<AlumniStudent>({
-    id: '',
-    fullName: '',
-    program: '',
-    yearGraduated: '',
-    contact: '',
+  const [students, setStudents] = useState<StudentRecord[]>([]);
+
+  const [alumni, setAlumni] = useState<AlumniStudent[]>([]);
+
+  const mapApiAlumniToUi = (apiAlumni: ApiAlumni): AlumniStudent => ({
+    recordId: apiAlumni.id,
+    id: apiAlumni.student_id,
+    fullName: apiAlumni.full_name,
+    program: apiAlumni.program,
+    yearGraduated: apiAlumni.year_graduated || '',
+    contact: apiAlumni.contact || '',
+    becameAlumniOn: apiAlumni.became_alumni_on || '',
   });
 
-  const [alumni, setAlumni] = useState<AlumniStudent[]>(() => {
-    const saved = localStorage.getItem('aics-alumni');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {
-        console.error('Failed to load alumni', e);
+  const mapApiStudentToUi = (apiStudent: ApiStudent): StudentRecord => ({
+    recordId: apiStudent.id,
+    id: apiStudent.student_id,
+    name: apiStudent.full_name,
+    program: apiStudent.program,
+    yearLevel: apiStudent.year_level,
+    strandOrCourse: apiStudent.strand_or_course || '',
+    contact: apiStudent.contact || '',
+    email: apiStudent.email,
+    status: apiStudent.status === 'Inactive' ? 'Archived' : apiStudent.status as StudentRecord['status'],
+  });
+
+  const loadPaginated = async <T,>(url: string): Promise<T[]> => {
+    const collected: T[] = [];
+    let nextPageUrl: string | null = url;
+
+    while (nextPageUrl) {
+      const response = await fetch(nextPageUrl);
+      if (!response.ok) {
+        throw new Error(`Request failed: ${nextPageUrl}`);
+      }
+
+      const payload = await response.json();
+      if (Array.isArray(payload)) {
+        collected.push(...payload);
+        nextPageUrl = null;
+      } else {
+        const results = Array.isArray(payload.results) ? payload.results : [];
+        collected.push(...results);
+        nextPageUrl = typeof payload.next === 'string' && payload.next ? payload.next : null;
       }
     }
-    return [
-      {
-        id: '20206678',
-        fullName: 'Kenneth Lyle D. Sohot',
-        program: 'BSE',
-        yearGraduated: '2026',
-        contact: '0956-548-5893',
-      },
-      {
-        id: '20206448',
-        fullName: 'Neil John Y. Velasco',
-        program: 'BSE',
-        yearGraduated: '2026',
-        contact: '0923-555-7876',
-      },
-      {
-        id: '20206888',
-        fullName: 'Hener Verdida',
-        program: 'ICT',
-        yearGraduated: '2025',
-        contact: '0944-675-7789',
-      },
-      {
-        id: '20206023',
-        fullName: 'Queenie Mier L. Senantes',
-        program: 'ABM',
-        yearGraduated: '2024',
-        contact: '0956-165-123',
-      },
-    ];
-  });
+
+    return collected;
+  };
+
+  const loadAlumniAndStudents = async () => {
+    setIsLoading(true);
+
+    try {
+      const [apiAlumni, apiStudents] = await Promise.all([
+        loadPaginated<ApiAlumni>(ALUMNI_API_URL),
+        loadPaginated<ApiStudent>(STUDENTS_API_URL),
+      ]);
+
+      setAlumni(apiAlumni.map(mapApiAlumniToUi));
+      setStudents(apiStudents.map(mapApiStudentToUi));
+    } catch (error) {
+      console.error('Failed to load alumni data', error);
+      alert('Unable to load alumni from backend. Please check if backend is running.');
+      setAlumni([]);
+      setStudents([]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   useEffect(() => {
-    localStorage.setItem('aics-alumni', JSON.stringify(alumni));
-  }, [alumni]);
+    loadAlumniAndStudents();
+  }, []);
+
+  useEffect(() => {
+    if (window.innerWidth < 1024 && isMenuOpen) {
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = '';
+      };
+    }
+
+    document.body.style.overflow = '';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isMenuOpen]);
+
+  const closeMenuOnMobile = () => {
+    if (window.innerWidth < 1024) {
+      setIsMenuOpen(false);
+    }
+  };
 
   const filteredAlumni = alumni.filter((alum) => {
     const matchesSearch =
@@ -85,88 +180,152 @@ export default function Alumni({ onLogout }: AlumniProps) {
     return matchesSearch && matchesYear;
   });
 
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
-  ) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-  };
+  const sortedAlumni = [...filteredAlumni].sort((left, right) => {
+    const leftNumber = Number(left.id);
+    const rightNumber = Number(right.id);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (
-      !formData.id ||
-      !formData.fullName ||
-      !formData.program ||
-      !formData.yearGraduated
-    ) {
-      alert('Please fill in all required fields');
-      return;
+    if (Number.isFinite(leftNumber) && Number.isFinite(rightNumber)) {
+      return sortDirection === 'asc' ? leftNumber - rightNumber : rightNumber - leftNumber;
     }
 
-    setAlumni((prev) => [...prev, { ...formData }]);
+    const leftValue = left.id.toLowerCase();
+    const rightValue = right.id.toLowerCase();
+    if (leftValue < rightValue) return sortDirection === 'asc' ? -1 : 1;
+    if (leftValue > rightValue) return sortDirection === 'asc' ? 1 : -1;
+    return 0;
+  });
 
-    setFormData({
-      id: '',
-      fullName: '',
-      program: '',
-      yearGraduated: '',
-      contact: '',
-    });
+  const ITEMS_PER_PAGE = 15;
+  const totalPages = Math.max(1, Math.ceil(sortedAlumni.length / ITEMS_PER_PAGE));
+  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+  const paginatedAlumni = sortedAlumni.slice(startIndex, startIndex + ITEMS_PER_PAGE);
 
-    setIsAddModalOpen(false);
+  const toggleIdSort = () => {
+    setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    setCurrentPage(1);
+  };
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, selectedYear]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const availableStudents = students.filter(
+    (student) =>
+      student.status !== 'Archived' &&
+      student.status !== 'Graduated' &&
+      !alumni.some((alum) => alum.id === student.id)
+  );
+
+  const handleAddFromStudent = async (student: StudentRecord) => {
+    try {
+      const createResponse = await fetch(ALUMNI_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          student_id: student.id,
+          full_name: student.name,
+          program: student.strandOrCourse || student.program,
+          year_graduated: '',
+          contact: student.contact || '',
+        }),
+      });
+
+      if (!createResponse.ok) {
+        const errorData = await createResponse.json().catch(() => ({}));
+        const firstError = Object.values(errorData).find((value) => Array.isArray(value)) as string[] | undefined;
+        throw new Error(firstError?.[0] || 'Failed to add alumni record.');
+      }
+
+      if (student.recordId) {
+        await fetch(`${STUDENTS_API_URL}${student.recordId}/`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ status: 'Graduated' }),
+        });
+      }
+
+      await loadAlumniAndStudents();
+      setIsAddModalOpen(false);
+    } catch (error) {
+      console.error('Failed to add alumni from student', error);
+      alert(error instanceof Error ? error.message : 'Unable to add alumni record.');
+    }
   };
 
   const availableYears = Array.from(
     new Set(alumni.map((alum) => alum.yearGraduated))
   ).sort((a, b) => Number(b) - Number(a));
 
+  const openViewModal = (alumniStudent: AlumniStudent) => {
+    setViewingAlumni(alumniStudent);
+  };
+
+  const closeViewModal = () => {
+    setViewingAlumni(null);
+  };
+
   return (
     <div className="dashboard-layout">
       {/* Sidebar */}
       <aside className={`sidebar ${isMenuOpen ? 'open' : ''}`}>
         <div className="sidebar-header">
-          <div className="user-avatar">LG</div>
+          <div className="user-avatar">{userInitials}</div>
           <div className="user-info">
-            <h3>Liza Mae Guyo</h3>
-            <p>Branch administrator</p>
+            <h3>{displayName}</h3>
+            <p>{loggedInRole === 'Registrar' ? 'Registrar' : 'Branch administrator'}</p>
             <p className="branch">Bacoor Branch</p>
           </div>
         </div>
 
         <nav className="sidebar-nav">
           <ul>
-            <li className={location.pathname === '/dashboard' ? 'active' : ''}>
-              <Link to="/dashboard">Dashboard</Link>
+            <li>
+              <NavLink to="/dashboard" className={({ isActive }) => (isActive ? 'active' : '')} onClick={closeMenuOnMobile}>Dashboard</NavLink>
             </li>
-            <li className={location.pathname === '/students' ? 'active' : ''}>
-              <Link to="/students">Students</Link>
+            <li>
+              <NavLink to="/students" className={({ isActive }) => (isActive ? 'active' : '')} onClick={closeMenuOnMobile}>Students</NavLink>
             </li>
-            <li className={location.pathname === '/enrollees' ? 'active' : ''}>
-              <Link to="/enrollees">Enrollees</Link>
+            <li>
+              <NavLink to="/grades" className={({ isActive }) => (isActive ? 'active' : '')} onClick={closeMenuOnMobile}>Grades</NavLink>
             </li>
-            <li className={location.pathname === '/alumni' ? 'active' : ''}>
-              <Link to="/alumni">Alumni</Link>
+            <li>
+              <NavLink to="/enrollees" className={({ isActive }) => (isActive ? 'active' : '')} onClick={closeMenuOnMobile}>Enrollees</NavLink>
             </li>
-            <li className={location.pathname === '/report' ? 'active' : ''}>
-              <Link to="/report">Report</Link>
+            <li>
+              <NavLink to="/alumni" className={({ isActive }) => (isActive ? 'active' : '')} onClick={closeMenuOnMobile}>Alumni</NavLink>
             </li>
-            <li className={location.pathname === '/backup' ? 'active' : ''}>
-              <Link to="/backup">Backup</Link>
+            <li>
+              <NavLink to="/archive" className={({ isActive }) => (isActive ? 'active' : '')} onClick={closeMenuOnMobile}>Trash</NavLink>
             </li>
-            <li className={location.pathname === '/grades' ? 'active' : ''}>
-              <Link to="/grades">Grades</Link>
+            <li>
+              <NavLink to="/report" className={({ isActive }) => (isActive ? 'active' : '')} onClick={closeMenuOnMobile}>Report</NavLink>
             </li>
+            {canAccessBackup ? (
+              <li>
+                <NavLink to="/backup" className={({ isActive }) => (isActive ? 'active' : '')} onClick={closeMenuOnMobile}>Backup</NavLink>
+              </li>
+            ) : null}
           </ul>
         </nav>
 
         <div className="sidebar-footer">
-          <button className="logout-btn" onClick={onLogout}>
+          <button className="logout-btn" onClick={() => { closeMenuOnMobile(); onLogout(); }}>
             → LOGOUT
           </button>
         </div>
       </aside>
+
+      {isMenuOpen ? <button className="mobile-sidebar-overlay" onClick={() => setIsMenuOpen(false)} aria-label="Close menu overlay" /> : null}
 
       {/* Mobile toggle */}
       <button
@@ -181,7 +340,7 @@ export default function Alumni({ onLogout }: AlumniProps) {
       <main className="alumni-content">
         <header className="page-header">
           <h1>Alumni</h1>
-          <p>View and manage alumni records from all programs</p>
+          <p>{isLoading ? 'Loading alumni from backend...' : 'View and manage alumni records from all programs'}</p>
         </header>
 
         {/* Controls: Search + Year Filter + Add */}
@@ -217,28 +376,42 @@ export default function Alumni({ onLogout }: AlumniProps) {
           <table className="alumni-table">
             <thead>
               <tr>
-                <th>STUDENT ID</th>
+                <th>
+                  <button type="button" className="alumni-table-sort-btn" onClick={toggleIdSort}>
+                    STUDENT ID {sortDirection === 'asc' ? '↑' : '↓'}
+                  </button>
+                </th>
                 <th>FULL NAME</th>
                 <th>PROGRAM</th>
                 <th>YEAR GRADUATED</th>
                 <th>CONTACT</th>
+                <th>ACTION</th>
               </tr>
             </thead>
             <tbody>
-              {filteredAlumni.length > 0 ? (
-                filteredAlumni.map((alum) => (
+              {paginatedAlumni.length > 0 ? (
+                paginatedAlumni.map((alum) => (
                   <tr key={alum.id}>
                     <td>{alum.id}</td>
                     <td>{alum.fullName}</td>
                     <td>{alum.program}</td>
                     <td>{alum.yearGraduated}</td>
                     <td>{alum.contact}</td>
+                    <td>
+                      <button
+                        className="view-btn"
+                        type="button"
+                        onClick={() => openViewModal(alum)}
+                      >
+                        View Details
+                      </button>
+                    </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={5} className="no-results">
-                    No alumni records found.
+                  <td colSpan={6} className="no-results">
+                    {isLoading ? 'Loading alumni...' : 'No alumni records found.'}
                   </td>
                 </tr>
               )}
@@ -246,12 +419,59 @@ export default function Alumni({ onLogout }: AlumniProps) {
           </table>
         </div>
 
+        {filteredAlumni.length > 0 && (
+          <div className="archive-pagination">
+            <button
+              className="pagination-btn prev-btn"
+              onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+              disabled={currentPage === 1}
+              title="Previous page"
+              aria-label="Previous page"
+            >
+              ‹
+            </button>
+
+            <div className="pagination-info">
+              <span>{startIndex + 1}</span>
+              <span>–</span>
+              <span>{Math.min(startIndex + ITEMS_PER_PAGE, filteredAlumni.length)}</span>
+              <span>of</span>
+              <span>{filteredAlumni.length}</span>
+            </div>
+
+            <div className="pagination-pages">
+              {Array.from({ length: totalPages }, (_, index) => {
+                const pageNumber = index + 1;
+                return (
+                  <button
+                    key={pageNumber}
+                    className={`pagination-page ${currentPage === pageNumber ? 'active' : ''}`}
+                    onClick={() => setCurrentPage(pageNumber)}
+                  >
+                    {pageNumber}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              className="pagination-btn next-btn"
+              onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
+              disabled={currentPage === totalPages}
+              title="Next page"
+              aria-label="Next page"
+            >
+              ›
+            </button>
+          </div>
+        )}
+
         {/* Add Alumni Modal */}
         {isAddModalOpen && (
           <div className="modal-overlay">
-            <div className="modal">
+            <div className="modal student-picker-modal">
               <div className="modal-header">
-                <h2>Add New Alumni</h2>
+                <h2>Select Student to Add</h2>
                 <button
                   className="modal-close"
                   onClick={() => setIsAddModalOpen(false)}
@@ -260,81 +480,100 @@ export default function Alumni({ onLogout }: AlumniProps) {
                 </button>
               </div>
 
-              <form onSubmit={handleSubmit} className="modal-form">
-                <div className="form-group">
-                  <label>Student ID *</label>
-                  <input
-                    name="id"
-                    value={formData.id}
-                    onChange={handleChange}
-                    required
-                    placeholder="e.g. 20206678"
-                  />
-                </div>
+              <div className="modal-table-container">
+                <table className="alumni-table">
+                  <thead>
+                    <tr>
+                      <th>Student ID</th>
+                      <th>Name</th>
+                      <th>Course/Strand</th>
+                      <th>Grade Year</th>
+                      <th>Email</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {availableStudents.length > 0 ? (
+                      availableStudents.map((student) => (
+                        <tr key={student.id}>
+                          <td>{student.id}</td>
+                          <td>{student.name}</td>
+                          <td>{student.strandOrCourse || student.program}</td>
+                          <td>{student.yearLevel}</td>
+                          <td>{student.email}</td>
+                          <td>
+                            <button
+                              className="save-btn"
+                              type="button"
+                              onClick={() => handleAddFromStudent(student)}
+                            >
+                              Add
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={6} className="no-results">
+                          No available students to add.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
 
-                <div className="form-group">
-                  <label>Full Name *</label>
-                  <input
-                    name="fullName"
-                    value={formData.fullName}
-                    onChange={handleChange}
-                    required
-                    placeholder="e.g. Kenneth Lyle D. Sohot"
-                  />
-                </div>
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="cancel-btn"
+                  onClick={() => setIsAddModalOpen(false)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
-                <div className="form-group">
-                  <label>Program *</label>
-                  <select
-                    name="program"
-                    value={formData.program}
-                    onChange={handleChange}
-                    required
-                  >
-                    <option value="">Select Program</option>
-                    <option value="SHS">SHS</option>
-                    <option value="BSE">BSE</option>
-                    <option value="ICT">ICT</option>
-                    <option value="ABM">ABM</option>
-                    <option value="HUMSS">HUMSS</option>
-                    <option value="GAS">GAS</option>
-                  </select>
-                </div>
+        {viewingAlumni && (
+          <div className="modal-overlay">
+            <div className="modal view-modal">
+              <div className="modal-header">
+                <h2>Alumni Details</h2>
+                <button className="modal-close" onClick={closeViewModal}>
+                  ×
+                </button>
+              </div>
 
-                <div className="form-group">
-                  <label>Year Graduated *</label>
-                  <input
-                    name="yearGraduated"
-                    value={formData.yearGraduated}
-                    onChange={handleChange}
-                    required
-                    placeholder="e.g. 2026"
-                  />
+              <div className="modal-body">
+                <div className="detail-item">
+                  <span className="detail-label">Student ID:</span>
+                  <span className="detail-value">{viewingAlumni.id}</span>
                 </div>
+                <div className="detail-item">
+                  <span className="detail-label">Full Name:</span>
+                  <span className="detail-value">{viewingAlumni.fullName}</span>
+                </div>
+                <div className="detail-item">
+                  <span className="detail-label">Program:</span>
+                  <span className="detail-value">{viewingAlumni.program}</span>
+                </div>
+                <div className="detail-item">
+                  <span className="detail-label">Year Graduated:</span>
+                  <span className="detail-value">{viewingAlumni.yearGraduated || 'Not set'}</span>
+                </div>
+                <div className="detail-item">
+                  <span className="detail-label">Contact Number:</span>
+                  <span className="detail-value">{viewingAlumni.contact || 'Not provided'}</span>
+                </div>
+              </div>
 
-                <div className="form-group">
-                  <label>Contact Number</label>
-                  <input
-                    name="contact"
-                    value={formData.contact}
-                    onChange={handleChange}
-                    placeholder="e.g. 0956-548-5893"
-                  />
-                </div>
-
-                <div className="modal-actions">
-                  <button
-                    type="button"
-                    className="cancel-btn"
-                    onClick={() => setIsAddModalOpen(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" className="save-btn">
-                    Save Alumni
-                  </button>
-                </div>
-              </form>
+              <div className="modal-actions">
+                <button type="button" className="cancel-btn" onClick={closeViewModal}>
+                  Close
+                </button>
+              </div>
             </div>
           </div>
         )}
